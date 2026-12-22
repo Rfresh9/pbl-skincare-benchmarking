@@ -34,7 +34,6 @@ PBL/Tubes/
 ├── .gitignore                      # Mengabaikan .env, .venv/, output/, *.log
 ├── requirements.txt                # Dependensi Python 3.12
 ├── README.md
-├── HANDOFF_CHAT_BARU.md            # Konteks proyek & catatan Monev
 ├── output/                         # (Lokal/ignored) Staging CSV hasil transform
 ├── sql/                            # DDL Star Schema & 4 Query Analitik
 └── src/
