@@ -18,7 +18,7 @@ MONGO_DB = os.getenv("MONGO_DB", "pbl_skincare_staging")
 
 URL = "https://soco-api.sociolla.com/reviews"
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+    "User-Agent": "PBL-Skincare-Benchmark/1.0 (academic research)",
     "soc-platform": "sociolla-web-desktop",
 }
 

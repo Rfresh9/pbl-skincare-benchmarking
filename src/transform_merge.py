@@ -219,11 +219,15 @@ if __name__ == "__main__":
     print(latest.groupby(["skincare_category", "platform"]).size().unstack(fill_value=0))
 
     print("\n--- CONTOH 8 PASANG PRODUK MATCHED & SELISIH HARGA ---")
-    piv = matched_latest.pivot_table(
-        index=["brand_name", "skincare_category", "canonical_key"],
-        columns="platform",
-        values="price_final_idr",
-        aggfunc="min",
-    ).dropna().reset_index()
-    piv["selisih_soc_vs_bh"] = piv["Sociolla"] - piv["Beautyhaul"]
-    print(piv.head(8).to_string(index=False))
+    if not matched_latest.empty:
+        piv = matched_latest.pivot_table(
+            index=["brand_name", "skincare_category", "canonical_key"],
+            columns="platform",
+            values="price_final_idr",
+            aggfunc="min",
+        ).dropna().reset_index()
+        if {"Sociolla", "Beautyhaul"}.issubset(piv.columns):
+            piv["selisih_soc_vs_bh"] = piv["Sociolla"] - piv["Beautyhaul"]
+            print(piv.head(8).to_string(index=False))
+    else:
+        print("Belum ada pasangan matched_both pada snapshot terbaru (salah satu platform kosong).")

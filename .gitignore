@@ -3,6 +3,7 @@
 __pycache__/
 *.pyc
 output/
+logs/
 *.log
 HANDOFF_CHAT_BARU.md
 notepad tentang pbl ini.txt

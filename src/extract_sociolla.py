@@ -13,14 +13,15 @@ load_dotenv(BASE_DIR / ".env")
 
 MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017/")
 MONGO_DB = os.getenv("MONGO_DB", "pbl_skincare_staging")
-TARGET_BRANDS = [
+ALL_BRANDS = [
     "skintific", "cetaphil", "avoskin", "wardah", "kahf",
     "azarine", "npure", "scarlett", "senka", "hada labo",
 ]
+TARGET_BRANDS = ALL_BRANDS
 
 URL = "https://soco-api.sociolla.com/global-search"
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+    "User-Agent": "PBL-Skincare-Benchmark/1.0 (academic research)",
     "soc-platform": "sociolla-web-desktop",
 }
 
@@ -53,8 +54,12 @@ def extract_brand(brand_keyword, limit=20):
         latencies.append(lat_ms)
 
         if resp.status_code != 200:
-            print(f"  [WARN] {brand_keyword} skip={skip} status={resp.status_code}")
-            break
+            print(f"[ERROR] Brand: {brand_keyword} | skip={skip} | HTTP {resp.status_code}")
+            print(f"Response: {resp.text[:500]}")
+            print(f"Retry-After: {resp.headers.get('Retry-After', '-')}")
+            if resp.status_code == 403:
+                raise SystemExit("Akses ditolak oleh Sociolla.")
+            raise SystemExit("Ekstraksi gagal. Data belum disimpan ke MongoDB.")
 
         items = resp.json().get("data", {}).get("add-review", [])
         if not items:
