@@ -15,27 +15,38 @@ load_dotenv(BASE_DIR / ".env")
 MONGO_URI = os.getenv("MONGO_URI", "mongodb://localhost:27017/")
 MONGO_DB = os.getenv("MONGO_DB", "pbl_skincare_staging")
 
+# Scope: skincare WAJAH. Makeup, bodycare, haircare, parfum, lip care, dan aksesori dikeluarkan.
 NON_SKINCARE_PAT = re.compile(
-    r"\b(lip|lipstick|lipstik|liptint|lip\s*cream|lip\s*gloss|lip\s*balm|cushion|foundation|"
-    r"concealer|powder|bedak|blush|mascara|eyeliner|eyebrow|eyeshadow|bronzer|highlighter|"
-    r"parfum|perfume|eau\s*de|cologne|body\s*mist|deodorant|deo|shampoo|conditioner|pomade|"
-    r"hair|body\s*wash|body\s*lotion|hand\s*cream|toothpaste|beard|edt|edp|fragrance|setting\s*spray|primer|tint|cheek|brow)\b",
+    r"\b(lip\w*|cushion|foundation|concealer|loose\s*powder|face\s*powder|compact\s*powder|"
+    r"cake\s*powder|matte\s*powder|power\s*powder|hair\s*powder|bedak|two\s*way\s*cake|bb\s*cream|dd\s*cream|"
+    r"colourverse|blush(\s*on)?|mascara|(eye\s*)?liner|starliner|eyebrow|brow|eye\s*shadow|eye\s*palette|bronzer|highlighter|"
+    r"make\s*up\s*(set|bundle)|setting\s*spray|primer(?!\s*sunscreen)|tint|cheek|brush|blender|"
+    r"parfum\w*|perfume\w*|eau\s*de|cologne|edt|edp|body|bacne|axillary|shower|bath|deodorant|antiperspirant|"
+    r"shampoo|conditioner|pomade|hair|beard|hand\s*cream|toothpaste)\b",
     re.IGNORECASE,
 )
+# Produk wajah yang mengandung kata di atas
+KEEP_PAT = re.compile(r"face\s*(&|and)\s*body\s*sunscreen", re.IGNORECASE)
 
+BUNDLE_PAT = re.compile(
+    r"\b(set|bundle|kit|combos?|package|starter\s*pack|value\s*pack|mini\s*series|daily\s*kit)\b|"
+    r"\bbhr\b|cetaphil for", re.IGNORECASE)
+
+# Urutan penting: yang paling spesifik di atas
 SKINCARE_RULES = [
-    ("Sunscreen", r"\b(sunscreen|sunblock|sun\s*serum|sun\s*gel|uv\s*shield|spf)\b"),
-    ("Cleanser", r"\b(cleanser|facial\s*wash|face\s*wash|micellar|cleansing|foam|scrub|peeling|exfoliat)\b"),
-    ("Toner", r"\b(toner|essence|mist)\b"),
-    ("Serum", r"\b(serum|ampoule|booster|concentrate|elixir|retinol|niacinamide|vitamin\s*c|salicylic)\b"),
-    ("Moisturizer", r"\b(moisturizer|moisturiser|cream|gel|lotion|emulsion|barrier|balm|night\s*cream|day\s*cream)\b"),
-    ("Mask", r"\b(mask|masker|clay\s*stick|sheet\s*mask|sleeping\s*mask|mud)\b"),
-    ("Eye & Spot Care", r"\b(eye\s*cream|eye\s*serum|acne\s*spot|spot\s*treatment|patch)\b"),
+    ("Bundle", BUNDLE_PAT.pattern),
+    ("Eye & Spot Care", r"\b(eye\s*cream|eye\s*serum|eye\s*gel|acne\s*spot|spot\s*treatment|patch|eyemazing)\b"),
+    ("Mask", r"\b(mask(?!\s*serum)|masker|clay\s*stick)\b(?!.*\bserum$)"),
+    ("Sunscreen", r"\b(sunscreen|sunblock|sun\s*(serum|gel|stick|spray|ampoule|essence)|sun[- ]essence|uv\s*shield|perfect\s*uv|sun\s*spf|spf\s*\d+)\b|beat the sun"),
+    ("Cleanser", r"\b(cleanser|cleansing|facial\s*(wash|foam|soap)|face\s*(wash|soap)|micellar|foam\w*|scrub|peeling|perfect\s*whip|whip|white\s*clay|makeup\s*remover|soap)\b"),
+    ("Toner", r"\b(toner|essence|mist|pads?)\b"),
+    ("Serum", r"\b(serum|ampoule|booster|concentrate|elixir|retinol|niacinamide|vitamin\s*c|salicylic|collagen|arbutin)\b"),
+    ("Moisturizer", r"\b(moisturi[sz]er|moisture|cream|gel|lotion|emulsion|barrier|balm|milk)\b"),
 ]
 
 
 def classify_skincare(name: str) -> str:
-    if not name or NON_SKINCARE_PAT.search(name):
+    if not name or (NON_SKINCARE_PAT.search(name) and not KEEP_PAT.search(name)):
         return "Non-Skincare"
     for cat, pat in SKINCARE_RULES:
         if re.search(pat, name, re.IGNORECASE):
@@ -43,17 +54,76 @@ def classify_skincare(name: str) -> str:
     return "Other Skincare"
 
 
+SIZE_PAT = re.compile(
+    r"(?:\b(\d+)\s*(?:x|×|pcs\s*x)\s*)?(\d+(?:[.,]\d+)?)\s*(ml|gram|gr|g)\b(?:\s*[x×]\s*(\d+)\b)?", re.IGNORECASE)
+TWIN_PAT = re.compile(r"\b(twin\s*pack|isi\s*2)\b", re.IGNORECASE)
+PROMO_PAT = re.compile(r"\b(clearance\s*sale|buy\s*\d\s*get\s*\d|b1g1)\b", re.IGNORECASE)
+
+
+def parse_size(name: str):
+    """Kembalikan (ukuran, satuan, jumlah_pack). Diambil dari nama asli."""
+    m = SIZE_PAT.search(name or "")
+    size = float(m[2].replace(",", ".")) if m else None
+    unit = ("ml" if m[3].lower() == "ml" else "g") if m else None
+    pack = int(m[1] or m[4] or 1) if m else 1
+    if pack == 1 and TWIN_PAT.search(name or ""):
+        pack = 2
+    return size, unit, pack
+
+
 def clean_product_name(name: str, brand: str = "") -> str:
     if not name:
         return ""
     text = name.lower()
-    text = re.sub(r"\[.*?\]|\(.*?\)", " ", text)
+    text = PROMO_PAT.sub(" ", text)
+    text = TWIN_PAT.sub(" ", text)
+    text = SIZE_PAT.sub(" ", text)
     if brand:
-        text = re.sub(rf"\b{re.escape(brand.lower())}\b", " ", text)
-    text = re.sub(r"\b(\d+)\s*(gr|gram)\b", r"\1g", text)
-    text = re.sub(r"\b(\d+)\s*(ml)\b", r"\1ml", text)
-    text = re.sub(r"[^a-z0-9\s]", " ", text)
+        aliases = [brand.lower()] + (["scarlett"] if brand.lower().startswith("scarlett") else [])
+        for alias in aliases:
+            text = re.sub(rf"\b{re.escape(alias)}\b", " ", text)
+    text = re.sub(r"\b(by\s+wardah|new packaging|renewal|revamp|new shades|sale)\b", " ", text)
+    text = re.sub(r"\bmoisturis", "moisturiz", text)
+    text = re.sub(r"[^a-z0-9%\s]", " ", text)
     return re.sub(r"\s+", " ", text).strip()
+
+
+def match_attrs(raw_name: str) -> dict:
+    """Atribut yang harus konsisten agar dua listing boleh dipasangkan."""
+    low = raw_name.lower()
+    size, unit, pack = parse_size(raw_name)
+    promo = PROMO_PAT.search(low)
+    return {
+        "size": (size, unit) if size else None,
+        "pack": pack,
+        "promo": re.sub(r"\s+", "", promo[0]) if promo else "",
+        "flags": (bool(re.search(r"\brefill\b", low)), bool(re.search(r"\btravel\b", low)),
+                  bool(re.search(r"\bmini\b", low)), bool(BUNDLE_PAT.search(low)),
+                  bool(re.search(r"\bacne\b", low)), bool(re.search(r"\boil\b(?!\s*(free|control|&|and))", low))),
+        "category": classify_skincare(raw_name),
+        "numbers": (frozenset(re.findall(r"(\d+(?:[.,]\d+)?)\s*%", low)),
+                    frozenset(re.findall(r"spf\s*(\d+)", low))),
+    }
+
+
+def compatible(a: dict, b: dict) -> bool:
+    if (a["pack"], a["promo"], a["flags"], a["category"]) != (b["pack"], b["promo"], b["flags"], b["category"]):
+        return False
+    if a["size"] and b["size"] and a["size"] != b["size"]:
+        return False
+    # angka persen / SPF hanya ditolak jika keduanya menyebutkan dan berbeda
+    return all(not x or not y or x == y for x, y in zip(a["numbers"], b["numbers"]))
+
+
+def build_key(brand: str, clean: str, attrs: dict) -> str:
+    parts = [f"{brand.lower()}::{clean}"]
+    if attrs["size"]:
+        parts.append(f"{attrs['size'][0]:g}{attrs['size'][1]}")
+    if attrs["pack"] > 1:
+        parts.append(f"x{attrs['pack']}")
+    if attrs["promo"]:
+        parts.append(attrs["promo"])
+    return "|".join(parts)
 
 
 def normalize_sociolla(docs):
@@ -139,43 +209,41 @@ def normalize_beautyhaul(docs):
 
 
 def merge_products(df: pd.DataFrame, threshold: float = 0.78) -> pd.DataFrame:
-    """Cocokkan produk Sociolla <-> Beautyhaul per tanggal snapshot & brand."""
+    """Cocokkan produk Sociolla <-> Beautyhaul per tanggal snapshot & brand (skor tertinggi dulu)."""
     df = df.copy()
-    df["canonical_key"] = ""
     df["match_status"] = "single_platform"
     df["match_score"] = 0.0
+    attrs = {i: match_attrs(n) for i, n in df["raw_product_name"].items()}
+    df["size_value"] = [attrs[i]["size"][0] if attrs[i]["size"] else None for i in df.index]
+    df["size_unit"] = [attrs[i]["size"][1] if attrs[i]["size"] else None for i in df.index]
+    df["pack_qty"] = [attrs[i]["pack"] for i in df.index]
+    df["canonical_key"] = [build_key(df.at[i, "brand_name"], df.at[i, "clean_name"], attrs[i]) for i in df.index]
 
-    for (sdate, brand), grp in df.groupby(["snapshot_date", "brand_name"]):
-        soc_idx = grp[grp["platform"] == "Sociolla"].index.tolist()
-        bh_idx = grp[grp["platform"] == "Beautyhaul"].index.tolist()
-
-        used_bh = set()
-        for si in soc_idx:
-            s_name = df.at[si, "clean_name"]
-            best_score, best_bi = 0.0, None
-            for bi in bh_idx:
-                if bi in used_bh:
+    for _, grp in df.groupby(["snapshot_date", "brand_name"]):
+        soc = grp[grp["platform"] == "Sociolla"].index
+        bh = grp[grp["platform"] == "Beautyhaul"].index
+        pairs = []
+        for si in soc:
+            for bi in bh:
+                if not compatible(attrs[si], attrs[bi]):
                     continue
-                score = SequenceMatcher(None, s_name, df.at[bi, "clean_name"]).ratio()
-                if score > best_score:
-                    best_score, best_bi = score, bi
+                score = SequenceMatcher(None, df.at[si, "clean_name"], df.at[bi, "clean_name"]).ratio()
+                if score >= threshold:
+                    size_bonus = attrs[si]["size"] == attrs[bi]["size"]
+                    pairs.append((score, size_bonus, si, bi))
 
-            if best_bi is not None and best_score >= threshold:
-                used_bh.add(best_bi)
-                ckey = f"{brand.lower()}::{s_name}"
-                df.at[si, "canonical_key"] = ckey
-                df.at[best_bi, "canonical_key"] = ckey
-                df.at[si, "match_status"] = "matched_both"
-                df.at[best_bi, "match_status"] = "matched_both"
-                df.at[si, "match_score"] = round(best_score, 3)
-                df.at[best_bi, "match_score"] = round(best_score, 3)
-            else:
-                df.at[si, "canonical_key"] = f"{brand.lower()}::{s_name}"
-
-        for bi in bh_idx:
-            if bi not in used_bh:
-                df.at[bi, "canonical_key"] = f"{brand.lower()}::{df.at[bi, 'clean_name']}"
-
+        used = set()
+        for score, _, si, bi in sorted(pairs, key=lambda x: (-x[0], -x[1], x[2], x[3])):
+            if si in used or bi in used:
+                continue
+            used.update([si, bi])
+            merged = dict(attrs[si])
+            merged["size"] = attrs[si]["size"] or attrs[bi]["size"]
+            key = build_key(df.at[si, "brand_name"], df.at[si, "clean_name"], merged)
+            for i in (si, bi):
+                df.at[i, "canonical_key"] = key
+                df.at[i, "match_status"] = "matched_both"
+                df.at[i, "match_score"] = round(score, 3)
     return df
 
 

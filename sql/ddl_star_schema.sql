@@ -81,7 +81,7 @@ CREATE INDEX IF NOT EXISTS idx_fact_snap_platform ON fact.fact_product_price_sna
 CREATE INDEX IF NOT EXISTS idx_fact_snap_brand    ON fact.fact_product_price_snapshot(brand_key);
 CREATE INDEX IF NOT EXISTS idx_fact_snap_product  ON fact.fact_product_price_snapshot(product_key);
 
--- Grain: 1 ulasan unik per produk per tanggal ulasan (Transaction Fact)
+-- Grain: 1 baris = 1 ulasan unik (source_id) (Transaction Fact)
 CREATE TABLE IF NOT EXISTS fact.fact_product_review (
     review_fact_id       BIGSERIAL PRIMARY KEY,
     source_id            VARCHAR(150) NOT NULL UNIQUE,
